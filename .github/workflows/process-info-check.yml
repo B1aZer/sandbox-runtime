@@ -1,0 +1,26 @@
+name: macos process-info check
+on: [push, workflow_dispatch]
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: sw_vers
+      - run: npm ci --ignore-scripts
+      - name: with the change
+        run: bun test test/sandbox/macos-seatbelt.test.ts
+      - name: without the change (the process-info tests must fail)
+        run: |
+          git fetch -q --depth 1 https://github.com/anthropics/sandbox-runtime main
+          git checkout FETCH_HEAD -- src/sandbox/macos-sandbox-utils.ts
+          bun test test/sandbox/macos-seatbelt.test.ts -t "process-info" > base.log 2>&1 || true
+          cat base.log | grep -E "\(pass\)|\(fail\)"
+          grep -q "(fail) macOS Seatbelt process-info > should refuse reading" base.log
